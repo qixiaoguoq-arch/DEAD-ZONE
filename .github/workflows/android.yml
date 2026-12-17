@@ -14,22 +14,44 @@ jobs:
       image: barichello/godot-ci:4.3
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Prepare Godot Android export tools
+      - name: Install Android SDK components required by Godot 4.3
+        shell: bash
         run: |
-          mkdir -p ~/.local/share/godot/export_templates ~/.config
-          cp -a /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/
-          cp -a /root/.config/godot/. ~/.config/godot/
+          set -euxo pipefail
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          SDKMANAGER="$(command -v sdkmanager || find / -type f -name sdkmanager 2>/dev/null | head -n 1)"
+          test -n "$SDKMANAGER"
+          if [ -z "${ANDROID_HOME:-}" ]; then
+            SDK_ROOT="$(dirname "$(dirname "$(dirname "$(dirname "$SDKMANAGER")")")")"
+            echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+            export ANDROID_HOME="$SDK_ROOT"
+          fi
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "build-tools;33.0.2" \
+            "platforms;android-33" \
+            "cmdline-tools;latest"
+          if command -v adb >/dev/null 2>&1; then
+            adb start-server || true
+          fi
 
       - name: Extract game project
+        shell: bash
         run: |
-          test -f DEAD_ZONE_Godot_Prototype.zip
+          set -euxo pipefail
+          test -s DEAD_ZONE_Godot_Prototype.zip
           mkdir -p project
           unzip -oq DEAD_ZONE_Godot_Prototype.zip -d project
+          test -s project/project.godot
           mkdir -p project/build
 
-      - name: Create Android export preset
+      - name: Configure Android export preset
+        shell: bash
         run: |
           cat > project/export_presets.cfg <<'EOF'
           [preset.0]
@@ -60,7 +82,7 @@ jobs:
           version/name="0.1.0"
           package/unique_name="com.deadzone.survival"
           package/name="DEAD-ZONE"
-          package/signed=true
+          package/signed=false
           screen/immersive_mode=true
           screen/support_small=true
           screen/support_normal=true
@@ -72,10 +94,11 @@ jobs:
         run: godot --headless --editor --path project --quit
 
       - name: Export Android APK
+        shell: bash
         run: |
-          cd project
-          godot --headless --path . --export-debug Android "$PWD/build/DEAD-ZONE.apk"
-          test -s build/DEAD-ZONE.apk
+          set -euxo pipefail
+          godot --headless --path project --export-debug Android "$PWD/project/build/DEAD-ZONE.apk"
+          test -s project/build/DEAD-ZONE.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
