@@ -4,41 +4,42 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'DEAD_ZONE_Godot_Prototype_v2.zip'
+      - 'DEAD_ZONE_Godot_Prototype.zip'
       - '.github/workflows/android.yml'
 
 jobs:
   android:
     runs-on: ubuntu-24.04
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # Do not let setup-android install the obsolete "tools" package.
+      - name: Set up Android command-line tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
 
-      - name: Install exact Android SDK packages
+      - name: Install required Android SDK packages
         shell: bash
         run: |
           set -euxo pipefail
-          mkdir -p "$ANDROID_HOME"
-          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
-          sdkmanager --sdk_root="$ANDROID_HOME" --install \\
-            "platform-tools" \\
-            "platforms;android-33" \\
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          yes | sdkmanager --licenses
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-33" \
             "build-tools;33.0.2"
           test -x "$ANDROID_HOME/build-tools/33.0.2/aapt"
           test -x "$ANDROID_HOME/platform-tools/adb"
-          sdkmanager --sdk_root="$ANDROID_HOME" --list_installed
+          sdkmanager --list_installed
 
       - name: Install Godot 4.3 and matching Android export templates
         shell: bash
@@ -63,9 +64,9 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p "$HOME/.android"
-          keytool -genkeypair -noprompt -keystore "$HOME/.android/debug.keystore" \\
-            -storepass android -alias androiddebugkey -keypass android \\
-            -dname "CN=Android Debug,O=DEAD-ZONE,C=US" \\
+          keytool -genkeypair -noprompt -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey -keypass android \
+            -dname "CN=Android Debug,O=DEAD-ZONE,C=US" \
             -keyalg RSA -keysize 2048 -validity 10000
           test -s "$HOME/.android/debug.keystore"
 
@@ -73,9 +74,9 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          test -s DEAD_ZONE_Godot_Prototype_v2.zip
+          test -s DEAD_ZONE_Godot_Prototype.zip
           mkdir -p project
-          unzip -oq DEAD_ZONE_Godot_Prototype_v2.zip -d project
+          unzip -oq DEAD_ZONE_Godot_Prototype.zip -d project
           test -s project/project.godot
           test -s project/scenes/main.tscn
           mkdir -p project/build
