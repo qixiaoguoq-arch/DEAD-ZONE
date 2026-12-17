@@ -1,0 +1,85 @@
+name: Build DEAD-ZONE Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'DEAD_ZONE_Godot_Prototype.zip'
+      - '.github/workflows/android.yml'
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare Godot Android export tools
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates ~/.config
+          cp -a /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/
+          cp -a /root/.config/godot/. ~/.config/godot/
+
+      - name: Extract game project
+        run: |
+          test -f DEAD_ZONE_Godot_Prototype.zip
+          mkdir -p project
+          unzip -oq DEAD_ZONE_Godot_Prototype.zip -d project
+          mkdir -p project/build
+
+      - name: Create Android export preset
+        run: |
+          cat > project/export_presets.cfg <<'EOF'
+          [preset.0]
+          name="Android"
+          platform="Android"
+          runnable=true
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path="build/DEAD-ZONE.apk"
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          encrypt_pck=false
+          encrypt_directory=false
+          script_encryption_key=""
+
+          [preset.0.options]
+          custom_template/debug=""
+          custom_template/release=""
+          gradle_build/use_gradle_build=false
+          architectures/armeabi-v7a=false
+          architectures/arm64-v8a=true
+          architectures/x86=false
+          architectures/x86_64=false
+          version/code=1
+          version/name="0.1.0"
+          package/unique_name="com.deadzone.survival"
+          package/name="DEAD-ZONE"
+          package/signed=true
+          screen/immersive_mode=true
+          screen/support_small=true
+          screen/support_normal=true
+          screen/support_large=true
+          screen/support_xlarge=true
+          EOF
+
+      - name: Import Godot project
+        run: godot --headless --editor --path project --quit
+
+      - name: Export Android APK
+        run: |
+          cd project
+          godot --headless --path . --export-debug Android "$PWD/build/DEAD-ZONE.apk"
+          test -s build/DEAD-ZONE.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DEAD-ZONE-Android-APK
+          path: project/build/DEAD-ZONE.apk
+          if-no-files-found: error
